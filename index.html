@@ -18,6 +18,27 @@
 </head>
 
 <body>
-  <!-- Application features will be added here -->
+  <!-- Main game container -->
+  <main class="game-container">
+    <!-- Displays the game title and level -->
+    <h1>Belonging Block Puzzle</h1>
+    <p id="levelDisplay">Level 1: Fit everyone into the shared space</p>
+
+    <!-- The shared puzzle grid where pieces will be placed -->
+    <div id="puzzleBoard" class="puzzle-board"></div>
+    <!-- Controls for rotating the selected piece or clearing the board -->
+    <div class="controls">
+      <button id="rotateBtn" type="button">Rotate Selected Piece (R)</button>
+      <button id="resetBtn" type="button">Reset Board</button>
+    </div>
+    <p id="statusMessage" class="status-message">Click a piece to select/rotate, then drag it onto the board.</p>
+    <!-- Displays the unique block pieces available to place -->
+    <div id="pieceTray" class="piece-tray"></div>
+    <!-- Displays the belonging celebration message when the puzzle is solved -->
+    <div id="winBanner" class="win-banner hidden">
+      <h2>Everyone Belongs!</h2>
+      <p>Every unique piece fits together in the same shared space—no one is left out.</p>
+    </div>
+  </main>
 </body>
 </html>
