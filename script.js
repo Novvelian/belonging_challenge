@@ -1,10 +1,17 @@
 // VARIABLES:
-// Board dimensions (can be square or rectangle)
+// Tracks whether the player is in "tutorial" or "endless" mode
+let currentMode = "tutorial";
+let endlessLevel = 1;
+
+// Board dimensions (Tutorial = 3x4, Endless = 5x11)
 let gridRows = 3;
 let gridCols = 4;
 
 // Tracks which piece ID is in each board cell (null = empty)
 let boardState = [];
+
+// Tracks which piece ID is locked as the starter piece in Endless Mode
+let lockedPieceId = null;
 
 // Tracks which piece is currently selected or being dragged
 let selectedPieceId = 0;
@@ -14,9 +21,11 @@ let draggedPieceId = null;
 let grabOffsetRow = 0;
 let grabOffsetCol = 0;
 
-// ARRAY OF OBJECTS:
-// Defines the unique block pieces for Level 1 (total = 12 squares)
-const pieces = [
+// Active list of pieces for the current mode
+let pieces = [];
+
+// TUTORIAL PIECES (4 shapes = 12 squares for the 3x4 grid)
+const tutorialPieces = [
   {
     id: 0,
     color: "#e74c3c", // Red L-piece (3 squares)
@@ -55,6 +64,155 @@ const pieces = [
   }
 ];
 
+// ENDLESS MODE PIECES (12 shapes = 55 squares matching your 5x11 Kanoodle diagram)
+const endlessPiecesTemplate = [
+  {
+    id: 0,
+    color: "#0000ff", // Blue long L (5 squares)
+    placed: false,
+    shape: [
+      [1, 1],
+      [1, 0],
+      [1, 0],
+      [1, 0]
+    ]
+  },
+  {
+    id: 1,
+    color: "#808080", // Grey Plus / Cross (5 squares)
+    placed: false,
+    shape: [
+      [0, 1, 0],
+      [1, 1, 1],
+      [0, 1, 0]
+    ]
+  },
+  {
+    id: 2,
+    color: "#00ffff", // Cyan large L (5 squares)
+    placed: false,
+    shape: [
+      [1, 1, 1],
+      [0, 0, 1],
+      [0, 0, 1]
+    ]
+  },
+  {
+    id: 3,
+    color: "#ff00ff", // Magenta W-stairs (5 squares)
+    placed: false,
+    shape: [
+      [1, 1, 0],
+      [0, 1, 1],
+      [0, 0, 1]
+    ]
+  },
+  {
+    id: 4,
+    color: "#ff0000", // Red P-pentomino (5 squares)
+    placed: false,
+    shape: [
+      [1, 1, 1],
+      [0, 1, 1]
+    ]
+  },
+  {
+    id: 5,
+    color: "#ff8c00", // Orange small L (4 squares)
+    placed: false,
+    shape: [
+      [1, 0, 0],
+      [1, 1, 1]
+    ]
+  },
+  {
+    id: 6,
+    color: "#800080", // Purple 4-line (4 squares)
+    placed: false,
+    shape: [
+      [1, 1, 1, 1]
+    ]
+  },
+  {
+    id: 7,
+    color: "#ff7f7f", // Salmon Y-pentomino (5 squares)
+    placed: false,
+    shape: [
+      [0, 1],
+      [1, 1],
+      [0, 1],
+      [0, 1]
+    ]
+  },
+  {
+    id: 8,
+    color: "#00cc00", // Lime N-pentomino (5 squares)
+    placed: false,
+    shape: [
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0, 1]
+    ]
+  },
+  {
+    id: 9,
+    color: "#d8f8d8", // Mint 2x2 square (4 squares)
+    placed: false,
+    shape: [
+      [1, 1],
+      [1, 1]
+    ]
+  },
+  {
+    id: 10,
+    color: "#ffffff", // White 3-corner L (3 squares)
+    placed: false,
+    shape: [
+      [1, 1],
+      [0, 1]
+    ]
+  },
+  {
+    id: 11,
+    color: "#ffff00", // Yellow U-pentomino (5 squares)
+    placed: false,
+    shape: [
+      [1, 1],
+      [0, 1],
+      [1, 1]
+    ]
+  }
+];
+
+// FUNCTION:
+// Creates a deep copy of a piece list so rotations and placed states start fresh
+function clonePieces(template) {
+  return template.map((p) => ({
+    id: p.id,
+    color: p.color,
+    placed: false,
+    shape: p.shape.map((row) => [...row])
+  }));
+}
+
+// FUNCTION:
+// Rotates any 2D shape matrix 90 degrees clockwise
+function rotateMatrix(matrix) {
+  const oldRows = matrix.length;
+  const oldCols = matrix[0].length;
+  const rotated = [];
+
+  for (let c = 0; c < oldCols; c++) {
+    const newRow = [];
+    for (let r = oldRows - 1; r >= 0; r--) {
+      newRow.push(matrix[r][c]);
+    }
+    rotated.push(newRow);
+  }
+  return rotated;
+}
+
 // FUNCTION:
 // Builds the grid cells and resets boardState
 function createBoard(rows, cols) {
@@ -64,11 +222,13 @@ function createBoard(rows, cols) {
   // Hides the win banner whenever a new board starts or resets
   document.getElementById("winBanner").classList.add("hidden");
 
-  // Creates a 2D array filled with null to track placed pieces
   boardState = Array.from({ length: rows }, () => Array(cols).fill(null));
 
-  board.style.gridTemplateColumns = `repeat(${cols}, 60px)`;
-  board.style.gridTemplateRows = `repeat(${rows}, 60px)`;
+  // Uses 44px cells for the 11-column Endless board, 60px for Tutorial
+  const cellSize = currentMode === "endless" ? 44 : 60;
+  board.classList.toggle("endless", currentMode === "endless");
+  board.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+  board.style.gridTemplateRows = `repeat(${rows}, ${cellSize}px)`;
 
   for (let i = 0; i < rows * cols; i++) {
     const r = Math.floor(i / cols);
@@ -79,12 +239,10 @@ function createBoard(rows, cols) {
     cell.dataset.row = r;
     cell.dataset.col = c;
 
-    // EVENT: Allows dragging a piece over this grid square
     cell.addEventListener("dragover", (event) => {
       event.preventDefault();
     });
 
-    // EVENT: Places the dragged piece using the grabbed square as the anchor point
     cell.addEventListener("drop", (event) => {
       event.preventDefault();
       if (draggedPieceId !== null) {
@@ -94,16 +252,82 @@ function createBoard(rows, cols) {
       }
     });
 
-    // EVENT: Clicking an occupied cell removes that piece back to the tray
+    // Clicking a player-placed cell returns that piece to the tray (starter piece stays locked)
     cell.addEventListener("click", () => {
       const occupantId = boardState[r][c];
-      if (occupantId !== null) {
+      if (occupantId !== null && occupantId !== lockedPieceId) {
         removePieceFromBoard(occupantId);
       }
     });
 
     board.appendChild(cell);
   }
+}
+
+// FUNCTION:
+// Places one random piece with a random rotation onto the 5x11 Endless board
+function placeRandomStarterPiece() {
+  const randomIndex = Math.floor(Math.random() * pieces.length);
+  const starter = pieces[randomIndex];
+
+  // Applies 0, 1, 2, or 3 clockwise 90-degree rotations
+  const turns = Math.floor(Math.random() * 4);
+  for (let t = 0; t < turns; t++) {
+    starter.shape = rotateMatrix(starter.shape);
+  }
+
+  // Picks a valid random top-left position inside the 5x11 grid
+  const maxRow = gridRows - starter.shape.length;
+  const maxCol = gridCols - starter.shape[0].length;
+  const startRow = Math.floor(Math.random() * (maxRow + 1));
+  const startCol = Math.floor(Math.random() * (maxCol + 1));
+
+  for (let r = 0; r < starter.shape.length; r++) {
+    for (let c = 0; c < starter.shape[0].length; c++) {
+      if (starter.shape[r][c] === 1) {
+        boardState[startRow + r][startCol + c] = starter.id;
+      }
+    }
+  }
+
+  starter.placed = true;
+  lockedPieceId = starter.id;
+
+  // Selects the first available unplaced piece
+  const nextAvailable = pieces.find((p) => !p.placed);
+  selectedPieceId = nextAvailable ? nextAvailable.id : 0;
+}
+
+// FUNCTION:
+// Starts or resets the current mode ("tutorial" or "endless")
+function startGameMode(mode) {
+  currentMode = mode;
+  lockedPieceId = null;
+
+  if (mode === "tutorial") {
+    gridRows = 3;
+    gridCols = 4;
+    pieces = clonePieces(tutorialPieces);
+    selectedPieceId = 0;
+    document.getElementById("modeTitle").textContent = "Tutorial";
+    document.getElementById("nextModeBtn").textContent = "Try Endless Mode!";
+    createBoard(gridRows, gridCols);
+    document.getElementById("statusMessage").textContent =
+      "Tutorial: Fit all 4 pieces into the 3×4 grid!";
+  } else {
+    gridRows = 5;
+    gridCols = 11;
+    pieces = clonePieces(endlessPiecesTemplate);
+    document.getElementById("modeTitle").textContent = `Endless Mode — Puzzle #${endlessLevel}`;
+    document.getElementById("nextModeBtn").textContent = "Next Endless Level";
+    createBoard(gridRows, gridCols);
+    placeRandomStarterPiece();
+    document.getElementById("statusMessage").textContent =
+      "One piece is already placed—fit all remaining pieces around it!";
+  }
+
+  updateBoardDisplay();
+  renderPieces();
 }
 
 // FUNCTION:
@@ -123,10 +347,8 @@ function renderPieces() {
       card.classList.add("placed");
     }
 
-    // Enables dragging only if the piece is not already on the board
     card.draggable = !piece.placed;
 
-    // EVENT: Selects the piece when clicked
     card.addEventListener("click", () => {
       if (!piece.placed) {
         selectedPieceId = piece.id;
@@ -134,31 +356,33 @@ function renderPieces() {
       }
     });
 
-    // EVENT: Stores which piece is being dragged
     card.addEventListener("dragstart", () => {
       selectedPieceId = piece.id;
       draggedPieceId = piece.id;
     });
-    
+
     const rows = piece.shape.length;
     const cols = piece.shape[0].length;
-    card.style.gridTemplateColumns = `repeat(${cols}, 28px)`;
-    card.style.gridTemplateRows = `repeat(${rows}, 28px)`;
+    card.style.gridTemplateColumns = `repeat(${cols}, 24px)`;
+    card.style.gridTemplateRows = `repeat(${rows}, 24px)`;
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const cell = document.createElement("div");
         if (piece.shape[r][c] === 1) {
           cell.classList.add("piece-square");
+          cell.style.width = "24px";
+          cell.style.height = "24px";
           cell.style.backgroundColor = piece.color;
 
-          // EVENT: Records which exact square of the block the mouse pressed down on
           cell.addEventListener("mousedown", () => {
             grabOffsetRow = r;
             grabOffsetCol = c;
           });
         } else {
           cell.classList.add("piece-empty");
+          cell.style.width = "24px";
+          cell.style.height = "24px";
         }
         card.appendChild(cell);
       }
@@ -174,21 +398,20 @@ function rotateSelectedPiece() {
   const piece = pieces.find((p) => p.id === selectedPieceId);
   if (!piece || piece.placed) return;
 
-  const oldRows = piece.shape.length;
-  const oldCols = piece.shape[0].length;
-  const rotated = [];
-
-  for (let c = 0; c < oldCols; c++) {
-    const newRow = [];
-    for (let r = oldRows - 1; r >= 0; r--) {
-      newRow.push(piece.shape[r][c]);
-    }
-    rotated.push(newRow);
-  }
-
-  piece.shape = rotated;
+  piece.shape = rotateMatrix(piece.shape);
   renderPieces();
 }
+// FUNCTION:
+// Flips (mirrors) the selected piece horizontally
+function flipSelectedPiece() {
+  const piece = pieces.find((p) => p.id === selectedPieceId);
+  if (!piece || piece.placed) return;
+
+  // Reverses each row in the 2D shape array to mirror left-to-right
+  piece.shape = piece.shape.map((row) => [...row].reverse());
+  renderPieces();
+}
+
 
 // FUNCTION:
 // Checks if a piece fits at (startRow, startCol) and places it if valid
@@ -197,14 +420,12 @@ function tryPlacePiece(pieceId, startRow, startCol) {
   const status = document.getElementById("statusMessage");
   if (!piece || piece.placed) return;
 
-  // Checks every filled square (1) in the piece's shape
   for (let r = 0; r < piece.shape.length; r++) {
     for (let c = 0; c < piece.shape[0].length; c++) {
       if (piece.shape[r][c] === 1) {
         const targetRow = startRow + r;
         const targetCol = startCol + c;
 
-        // Prevents placing outside the board edges
         if (
           targetRow < 0 ||
           targetRow >= gridRows ||
@@ -215,7 +436,6 @@ function tryPlacePiece(pieceId, startRow, startCol) {
           return;
         }
 
-        // Prevents overlapping an already placed piece
         if (boardState[targetRow][targetCol] !== null) {
           status.textContent = "Another piece is already in that spot!";
           return;
@@ -224,7 +444,6 @@ function tryPlacePiece(pieceId, startRow, startCol) {
     }
   }
 
-  // Places the piece into boardState
   for (let r = 0; r < piece.shape.length; r++) {
     for (let c = 0; c < piece.shape[0].length; c++) {
       if (piece.shape[r][c] === 1) {
@@ -238,14 +457,11 @@ function tryPlacePiece(pieceId, startRow, startCol) {
   status.textContent = "Nice! Keep fitting everyone into the shared space.";
   updateBoardDisplay();
   renderPieces();
-
-// Checks if every piece now fits into the shared space
   checkWin();
 }
 
-
 // FUNCTION:
-// Removes a placed piece from the board so the player can move it
+// Removes a player-placed piece from the board so the player can move it
 function removePieceFromBoard(pieceId) {
   for (let r = 0; r < gridRows; r++) {
     for (let c = 0; c < gridCols; c++) {
@@ -279,21 +495,69 @@ function updateBoardDisplay() {
       const piece = pieces.find((p) => p.id === occupantId);
       cell.style.backgroundColor = piece.color;
       cell.classList.add("occupied");
+      cell.classList.toggle("locked", occupantId === lockedPieceId);
     } else {
       cell.style.backgroundColor = "#ecf0f1";
-      cell.classList.remove("occupied");
+      cell.classList.remove("occupied", "locked");
     }
   });
+}
+
+// FUNCTION:
+// Checks if all pieces are placed on the board
+function checkWin() {
+  const allPlaced = pieces.every((piece) => piece.placed === true);
+
+  if (allPlaced) {
+    document.getElementById("winBanner").classList.remove("hidden");
+    document.getElementById("statusMessage").textContent = "Puzzle complete!";
+  }
 }
 
 // BUTTON & KEYBOARD EVENTS:
 document.getElementById("rotateBtn").addEventListener("click", rotateSelectedPiece);
 
+document.getElementById("flipBtn").addEventListener("click", flipSelectedPiece);
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "r" || event.key === "R") {
+    rotateSelectedPiece();
+  } else if (event.key === "f" || event.key === "F") {
+    flipSelectedPiece();
+  }
+});
+
 document.getElementById("resetBtn").addEventListener("click", () => {
-  pieces.forEach((p) => (p.placed = false));
-  createBoard(gridRows, gridCols);
-  renderPieces();
-  document.getElementById("statusMessage").textContent = "Board reset! Drag pieces onto the grid.";
+  if (currentMode === "tutorial") {
+    startGameMode("tutorial");
+  } else {
+    // Resets player pieces while keeping the current starter piece in place
+    for (let r = 0; r < gridRows; r++) {
+      for (let c = 0; c < gridCols; c++) {
+        if (boardState[r][c] !== lockedPieceId) {
+          boardState[r][c] = null;
+        }
+      }
+    }
+    pieces.forEach((p) => {
+      if (p.id !== lockedPieceId) {
+        p.placed = false;
+      }
+    });
+    document.getElementById("winBanner").classList.add("hidden");
+    document.getElementById("statusMessage").textContent = "Board cleared (starter piece kept)!";
+    updateBoardDisplay();
+    renderPieces();
+  }
+});
+
+document.getElementById("nextModeBtn").addEventListener("click", () => {
+  if (currentMode === "tutorial") {
+    startGameMode("endless");
+  } else {
+    endlessLevel += 1;
+    startGameMode("endless");
+  }
 });
 
 document.addEventListener("keydown", (event) => {
@@ -304,16 +568,5 @@ document.addEventListener("keydown", (event) => {
 
 
 
-// FUNCTION:
-// Checks if all pieces are placed and no empty squares remain
-function checkWin() {
-  const allPlaced = pieces.every((piece) => piece.placed === true);
-
-  if (allPlaced) {
-    document.getElementById("winBanner").classList.remove("hidden");
-    document.getElementById("statusMessage").textContent = "Puzzle complete!";
-  }
-}
-// Initializes the game
-createBoard(gridRows, gridCols);
-renderPieces();
+// Starts the game in Tutorial mode
+startGameMode("tutorial");

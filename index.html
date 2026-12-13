@@ -26,9 +26,12 @@
 
     <!-- The shared puzzle grid where pieces will be placed -->
     <div id="puzzleBoard" class="puzzle-board"></div>
+    <!-- Displays whether the player is in Tutorial or Endless Mode -->
+    <h2 id="modeTitle" class="mode-title">Tutorial</h2>
     <!-- Controls for rotating the selected piece or clearing the board -->
     <div class="controls">
       <button id="rotateBtn" type="button">Rotate Selected Piece (R)</button>
+      <button id="flipBtn" type="button">Flip Selected Piece (F)</button>
       <button id="resetBtn" type="button">Reset Board</button>
     </div>
     <p id="statusMessage" class="status-message">Click a piece to select/rotate, then drag it onto the board.</p>
@@ -38,6 +41,7 @@
     <div id="winBanner" class="win-banner hidden">
       <h2>Everyone Belongs!</h2>
       <p>Every unique piece fits together in the same shared space—no one is left out.</p>
+      <button id="nextModeBtn" type="button" class="next-mode-btn">Try Endless Mode!</button>
     </div>
   </main>
 </body>
